@@ -1,6 +1,7 @@
 package com.vfk.javawebapp.config;
 
 import com.nimbusds.jose.jwk.source.ImmutableSecret;
+import jakarta.servlet.http.Cookie;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.*;
 import org.springframework.http.*;
@@ -12,11 +13,14 @@ import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.jwt.JwtEncoder;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
+import org.springframework.security.oauth2.server.resource.web.BearerTokenResolver;
+import org.springframework.security.oauth2.server.resource.web.DefaultBearerTokenResolver;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.HttpStatusEntryPoint;
 
 import javax.crypto.spec.SecretKeySpec;
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
 
 @Configuration
 public class SecurityConfig {
@@ -47,5 +51,22 @@ public class SecurityConfig {
         return NimbusJwtDecoder.withSecretKey(key)
                 .macAlgorithm(MacAlgorithm.HS256)
                 .build();
+    }
+
+    @Bean
+    public BearerTokenResolver bearerTokenResolver() {
+        DefaultBearerTokenResolver defaultResolver = new DefaultBearerTokenResolver();
+        return request -> {
+            if (request.getCookies() != null) {
+                var jwtCookie = Arrays.stream(request.getCookies())
+                        .filter(c -> "jwt".equals(c.getName()))
+                        .map(Cookie::getValue)
+                        .findFirst();
+                if (jwtCookie.isPresent() && !jwtCookie.get().isBlank()) {
+                    return jwtCookie.get();
+                }
+            }
+            return defaultResolver.resolve(request); // Fallback to Authorization header
+        };
     }
 }
