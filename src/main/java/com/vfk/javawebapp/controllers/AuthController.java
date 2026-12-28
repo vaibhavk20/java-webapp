@@ -1,76 +1,67 @@
 package com.vfk.javawebapp.controllers;
 
+import com.vfk.javawebapp.dto.AccessTokenResponse;
 import com.vfk.javawebapp.dto.LoginRequest;
-import com.vfk.javawebapp.dto.LoginResponse;
-import com.vfk.javawebapp.repositories.UserRepository;
-import com.vfk.javawebapp.services.JwtService;
+import com.vfk.javawebapp.dto.TokenResponse;
+import com.vfk.javawebapp.services.AuthService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseCookie;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.crypto.password.PasswordEncoder;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Duration;
-import java.util.Locale;
-import java.util.Map;
 
 @RestController
 @RequestMapping("/auth")
 public class AuthController {
-    private final UserRepository userRepository;
-    private final PasswordEncoder passwordEncoder;
-    private final JwtService jwtService;
+    private final AuthService authService;
 
-    public AuthController(UserRepository userRepository,
-                          PasswordEncoder passwordEncoder,
-                          JwtService jwtService) {
-        this.userRepository = userRepository;
-        this.passwordEncoder = passwordEncoder;
-        this.jwtService = jwtService;
+    public AuthController(AuthService authService) {
+        this.authService = authService;
     }
 
     @PostMapping("/login")
-    public ResponseEntity<Map<String, String>> login(@Valid @RequestBody LoginRequest request) {
-        String cleanEmail = request.email().trim().toLowerCase(Locale.ROOT);
-        var user = userRepository.findByEmail(cleanEmail)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid credentials"));
+    public ResponseEntity<AccessTokenResponse> login(@Valid @RequestBody LoginRequest request) {
+        return withTokens(authService.login(request));
+    }
 
-        if (!passwordEncoder.matches(request.password(), user.getPasswordHash())) {
-            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid credentials");
+    @PostMapping("/refresh")
+    public ResponseEntity<AccessTokenResponse> refresh(
+            @CookieValue(name = "refresh_token", required = false) String rawRefreshToken) {
+        if (rawRefreshToken == null || rawRefreshToken.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Missing refresh token");
         }
-
-        String token = jwtService.generateToken(user.getEmail());
-
-        ResponseCookie cookie = ResponseCookie.from("jwt", token)
-                .httpOnly(true)       // Blocks JavaScript (XSS protection)
-                .secure(false)        // Set to true in production (HTTPS)!
-                .path("/")            // Sent on all routes (/users/count, etc.)
-                .maxAge(Duration.ofHours(1))
-                .sameSite("Strict")   // Protects against cross-site CSRF attacks
-                .build();
-
-        return ResponseEntity.ok()
-                .header(HttpHeaders.SET_COOKIE, cookie.toString())
-                .body(Map.of("message", "Login successful"));
+        return withTokens(authService.refresh(rawRefreshToken));
     }
 
     @PostMapping("/logout")
-    public ResponseEntity<Map<String, String>> logout() {
-        ResponseCookie clearCookie = ResponseCookie.from("jwt", "")
+    public ResponseEntity<Void> logout(
+            @CookieValue(name = "refresh_token", required = false) String rawRefreshToken) {
+        if (rawRefreshToken != null && !rawRefreshToken.isBlank()) {
+            authService.logout(rawRefreshToken);
+        }
+        return ResponseEntity.noContent()
+                .header(HttpHeaders.SET_COOKIE, buildRefreshCookie("", Duration.ZERO).toString())
+                .build();
+    }
+
+    private ResponseEntity<AccessTokenResponse> withTokens(TokenResponse tokens) {
+        return ResponseEntity.ok()
+                .header(HttpHeaders.SET_COOKIE,
+                        buildRefreshCookie(tokens.refreshToken(), Duration.ofDays(7)).toString())
+                .body(new AccessTokenResponse(tokens.accessToken()));
+    }
+
+    private ResponseCookie buildRefreshCookie(String value, Duration maxAge) {
+        return ResponseCookie.from("refresh_token", value)
                 .httpOnly(true)
-                .path("/")
-                .maxAge(0)            // Immediately deletes the cookie in the browser
+                .secure(false)      // true in production (HTTPS)
+                .path("/auth")
+                .maxAge(maxAge)
                 .sameSite("Strict")
                 .build();
-
-        return ResponseEntity.ok()
-                .header(HttpHeaders.SET_COOKIE, clearCookie.toString())
-                .body(Map.of("message", "Logged out"));
     }
 }

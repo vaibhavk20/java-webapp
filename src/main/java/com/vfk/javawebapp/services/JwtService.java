@@ -23,7 +23,7 @@ public class JwtService {
         JwtClaimsSet claims = JwtClaimsSet.builder()
                 .issuer("javawebapp")
                 .issuedAt(now)
-                .expiresAt(now.plus(1, ChronoUnit.HOURS))
+                .expiresAt(now.plus(15, ChronoUnit.MINUTES))
                 .subject(email)
                 .build();
 
