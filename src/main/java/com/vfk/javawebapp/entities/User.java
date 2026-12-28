@@ -1,26 +1,32 @@
 package com.vfk.javawebapp.entities;
 
 import jakarta.persistence.*;
-import org.jspecify.annotations.Nullable;
 
 @Entity
 @Table(name = "users")
 public class User {
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(unique = true, nullable = false)
+    @Column(nullable = false, unique = true)
     private String email;
 
     @Column(nullable = false)
     private String passwordHash;
 
-    protected  User() {}
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false)
+    private Role role = Role.USER;
+
+    protected User() {
+    }
 
     public User(String email, String passwordHash) {
         this.email = email;
         this.passwordHash = passwordHash;
+        this.role = Role.USER;
     }
 
     public Long getId() {
@@ -33,5 +39,9 @@ public class User {
 
     public String getPasswordHash() {
         return passwordHash;
+    }
+
+    public Role getRole() {
+        return role;
     }
 }

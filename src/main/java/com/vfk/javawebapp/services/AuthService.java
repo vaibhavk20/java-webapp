@@ -49,6 +49,11 @@ public class AuthService {
     }
 
     private TokenResponse issue(String email) {
-        return new TokenResponse(jwtService.generateToken(email), refreshTokens.create(email));
+        var user = userRepository.findByEmail(email)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "User not found"));
+        return new TokenResponse(
+                jwtService.generateToken(email, user.getRole()),
+                refreshTokens.create(email)
+        );
     }
 }
