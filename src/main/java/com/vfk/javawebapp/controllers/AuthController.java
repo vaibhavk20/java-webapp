@@ -15,7 +15,7 @@ import org.springframework.web.server.ResponseStatusException;
 import java.time.Duration;
 
 @RestController
-@RequestMapping("/auth")
+@RequestMapping("/api/v1/auth")
 public class AuthController {
     private final AuthService authService;
 
@@ -58,10 +58,12 @@ public class AuthController {
     private ResponseCookie buildRefreshCookie(String value, Duration maxAge) {
         return ResponseCookie.from("refresh_token", value)
                 .httpOnly(true)
-                .secure(false)      // true in production (HTTPS)
-                .path("/auth")
-                .maxAge(maxAge)
+                .secure(false)          // set true in production behind HTTPS
                 .sameSite("Strict")
+                .path("/api/v1/auth")   // updated from "/auth"
+                .maxAge(maxAge)
                 .build();
     }
+
+
 }

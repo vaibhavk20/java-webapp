@@ -31,7 +31,7 @@ public class UserService {
         return "Registered";
     }
 
-    public long getAllUserCount() {
+    public long countUsers() {
         return userRepository.count();
     }
 }

@@ -14,7 +14,8 @@ public class LoginRateLimitFilter extends OncePerRequestFilter {
 
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
-        return !request.getRequestURI().equals("/auth/login");
+        return !("POST".equalsIgnoreCase(request.getMethod())
+                && request.getRequestURI().equals("/api/v1/auth/login"));
     }
 
     @Override

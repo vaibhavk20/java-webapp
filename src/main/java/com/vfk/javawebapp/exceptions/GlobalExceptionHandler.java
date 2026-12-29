@@ -13,6 +13,7 @@ import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.client.RestClientException;
 import org.springframework.web.context.request.WebRequest;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
@@ -134,6 +135,18 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
                 "internal-error"
         );
     }
+
+    @ExceptionHandler(RestClientException.class)
+    public ProblemDetail handleModelFailure(RestClientException ex) {
+        log.warn("Model call failed", ex);
+        return buildProblem(
+                HttpStatus.SERVICE_UNAVAILABLE,
+                "Service Unavailable",
+                "The AI model is unavailable. Try again later.",
+                "model-unavailable"
+        );
+    }
+
 
     private ProblemDetail buildProblem(HttpStatus status, String title, String detail, String slug) {
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(status, detail);
