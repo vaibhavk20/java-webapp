@@ -1,0 +1,1 @@
+Spring Boot RAG system extracts text with Apache Tika and stores chunks.
