@@ -13,7 +13,6 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.nio.file.Path;
 import java.nio.file.Paths;
-import java.util.ArrayList;
 import java.util.List;
 
 @Service
@@ -25,14 +24,17 @@ public class IngestionService {
     private final DocumentRepository documentRepository;
     private final DocumentChunkRepository chunkRepository;
     private final TextChunker textChunker;
+    private final EmbeddingService embeddingService;
     private final Tika tika = new Tika();
 
     public IngestionService(DocumentRepository documentRepository,
                             DocumentChunkRepository chunkRepository,
-                            TextChunker textChunker) {
+                            TextChunker textChunker,
+                            EmbeddingService embeddingService) {
         this.documentRepository = documentRepository;
         this.chunkRepository = chunkRepository;
         this.textChunker = textChunker;
+        this.embeddingService = embeddingService;
         this.tika.setMaxStringLength(MAX_CHARS);
     }
 
@@ -57,18 +59,25 @@ public class IngestionService {
                 throw new IllegalStateException("No extractable text found (possibly a scanned PDF)");
             }
 
+            // 1. Embed all chunks upfront so partial Ollama failures never write incomplete chunks
+            List<float[]> vectors = pieces.stream()
+                    .map(p -> embeddingService.embed("search_document: " + p))
+                    .toList();
+
+            // 2. Replace old chunks atomically once all embeddings succeed
             chunkRepository.deleteAllByDocumentId(doc.getId());
 
             Long ownerId = doc.getOwner().getId();
-            List<DocumentChunk> entities = new ArrayList<>(pieces.size());
             for (int i = 0; i < pieces.size(); i++) {
-                entities.add(new DocumentChunk(doc, ownerId, i, pieces.get(i)));
+                DocumentChunk saved = chunkRepository.saveAndFlush(
+                        new DocumentChunk(doc, ownerId, i, pieces.get(i)));
+                chunkRepository.updateEmbedding(saved.getId(),
+                        embeddingService.toPgVectorLiteral(vectors.get(i)));
             }
-            chunkRepository.saveAll(entities);
 
             doc.setStatus(DocumentStatus.READY);
             documentRepository.save(doc);
-            log.info("Document {} processed into {} chunks", doc.getId(), entities.size());
+            log.info("Document {} processed and embedded into {} chunks", doc.getId(), pieces.size());
 
         } catch (Exception e) {
             log.error("Failed to process document {}: {}", doc.getId(), e.getMessage());

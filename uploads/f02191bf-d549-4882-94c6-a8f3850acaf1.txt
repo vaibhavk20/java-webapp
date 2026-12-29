@@ -1,0 +1,4 @@
+Remote Work Policy: Employees are allowed to work from home up to 3 days per week after completing their 90-day probation period, provided their team lead approves the schedule.
+
+Refund Policy: Customers may request a full refund within 30 days of purchase if the software license key has not been activated on more than one device.
+EOF
